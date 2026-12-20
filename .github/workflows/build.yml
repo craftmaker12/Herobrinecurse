@@ -23,24 +23,43 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v3
+      - name: Set up Gradle 8.5
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
+
+      - name: Locate project folder (build.gradle)
+        run: |
+          BUILD_FILE=$(find . -name build.gradle -not -path './.git/*' -not -path '*/node_modules/*' | head -n1)
+          if [ -z "$BUILD_FILE" ]; then
+            echo "::error::build.gradle not found anywhere in the repository"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          echo "Project directory: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build
-        run: |
-          chmod +x gradlew
-          ./gradlew build --no-daemon
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle build --no-daemon
 
       - name: Collect mod jar
         run: |
-          mkdir -p dist
-          cp "$(ls build/libs/*.jar | grep -v -- '-sources.jar' | head -n1)" dist/
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          JAR=$(ls "$PROJECT_DIR"/build/libs/*.jar | grep -v -- '-sources.jar' | grep -v -- '-dev.jar' | head -n1)
+          if [ -z "$JAR" ]; then
+            echo "::error::No mod jar found in build/libs"
+            exit 1
+          fi
+          cp "$JAR" "$GITHUB_WORKSPACE/dist/"
+          ls -la "$GITHUB_WORKSPACE/dist"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: herobrinecurse-jar
           path: dist/*.jar
+          if-no-files-found: error
 
       - name: Create GitHub Release
         if: github.event_name == 'push'
