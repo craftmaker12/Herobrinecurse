@@ -28,11 +28,21 @@ jobs:
         with:
           gradle-version: 8.5
 
-      - name: Locate project folder (build.gradle)
+      - name: Prepare project (unzip if needed) and locate build.gradle
         run: |
-          BUILD_FILE=$(find . -name build.gradle -not -path './.git/*' -not -path '*/node_modules/*' | head -n1)
+          if ! find . -name build.gradle -not -path './.git/*' | grep -q .; then
+            ZIP=$(find . -maxdepth 3 -iname '*.zip' -not -path './.git/*' | head -n1)
+            if [ -z "$ZIP" ]; then
+              echo "::error::No build.gradle and no .zip found in the repository. Upload herobrinecurse-src.zip to the repo."
+              exit 1
+            fi
+            echo "Unzipping $ZIP"
+            mkdir -p unpacked_project
+            unzip -q "$ZIP" -d unpacked_project
+          fi
+          BUILD_FILE=$(find . -name build.gradle -not -path './.git/*' | head -n1)
           if [ -z "$BUILD_FILE" ]; then
-            echo "::error::build.gradle not found anywhere in the repository"
+            echo "::error::build.gradle still not found"
             exit 1
           fi
           PROJECT_DIR=$(dirname "$BUILD_FILE")
